@@ -9,14 +9,19 @@ try {
     $records = @(Get-Content -LiteralPath $InputFile -Encoding utf8 | ForEach-Object { $_.Trim() } | Where-Object { $_ })
     if (-not $records.Count) { throw 'The input file is empty.' }
     $result = @(& {
-        $numbers = @(($records -join ' ').Trim() -split '[,\s]+' | ForEach-Object { [long]::Parse($_, $culture) } | Sort-Object -Unique)
+        $tokens = @(($records -join ' ').Trim() -split '[,\s]+')
+        $numbers = @($tokens | ForEach-Object { [long]::Parse($_, $culture) } | Sort-Object -Unique)
+        # Keep zero-padding (e.g. 001, 003 -> 002) when every input is unsigned digits of the same width.
+        $width = $tokens[0].Length
+        $pad = $width -gt 1 -and -not @($tokens | Where-Object { $_ -notmatch '^\d+$' -or $_.Length -ne $width }).Count
+        $format = if ($pad) { 'D' + $width } else { 'D' }
         $found = $false
         for ($i = 1; $i -lt $numbers.Count; $i++) {
             if ([decimal]$numbers[$i] - [decimal]$numbers[$i-1] -le 1) { continue }
             $found = $true
-            $first = $numbers[$i-1]+1
-            $last = $numbers[$i]-1
-            if ($first -eq $last) { "$first" } else { "$first–$last" }
+            $first = ($numbers[$i-1]+1).ToString($format, $culture)
+            $last = ($numbers[$i]-1).ToString($format, $culture)
+            if ($first -eq $last) { $first } else { "$first to $last" }
         }
         if (-not $found) { 'No gaps.' }
     })
